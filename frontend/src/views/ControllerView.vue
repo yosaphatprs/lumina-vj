@@ -220,7 +220,7 @@
               <button
                 class="btn btn-xs"
                 :class="selectedCategory === 'ALL' ? 'btn-primary' : 'btn-ghost bg-base-300'"
-                @click="selectedCategory = 'ALL'"
+                @click="selectCategory('ALL')"
               >
                 All
               </button>
@@ -229,78 +229,80 @@
                 :key="cat"
                 class="btn btn-xs"
                 :class="selectedCategory === cat ? 'btn-primary' : 'btn-ghost bg-base-300'"
-                @click="selectedCategory = cat"
+                @click="selectCategory(cat)"
               >
                 {{ cat }}
               </button>
             </div>
 
             <!-- Clip Grid -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[65vh] overflow-y-auto pr-1">
-              <!-- Built-in Procedural Card -->
-              <button
-                class="rounded-lg border text-left transition overflow-hidden flex flex-col"
-                :class="
-                  state.activeVideo === ''
-                    ? 'border-amber-400 bg-amber-500/15'
-                    : 'border-base-100 bg-base-300 hover:border-base-content/30'
-                "
-                @click="patchState({ activeVideo: '' })"
-              >
-                <div
-                  class="relative aspect-video w-full overflow-hidden flex items-start justify-between p-1.5"
-                  style="background: radial-gradient(circle at 50% 45%, rgba(45, 70, 130, 0.9), #070b17 75%)"
+            <div class="max-h-[65vh] overflow-y-auto pr-1">
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 auto-rows-max items-start">
+                <!-- Built-in Procedural Card -->
+                <button
+                  class="w-full rounded-lg border text-left transition overflow-hidden flex flex-col"
+                  :class="
+                    state.activeVideo === ''
+                      ? 'border-amber-400 bg-amber-500/15'
+                      : 'border-base-100 bg-base-300 hover:border-base-content/30'
+                  "
+                  @click="patchState({ activeVideo: '' })"
                 >
-                  <span class="badge badge-xs badge-accent">Built-in</span>
-                </div>
-                <div class="p-2">
-                  <div class="text-xs font-semibold truncate">Procedural Starlight</div>
-                  <div class="text-[11px] opacity-60">Canvas • Zero RAM</div>
-                </div>
-              </button>
-
-              <!-- Local MP4 Clips -->
-              <button
-                v-for="item in filteredMedia"
-                :key="item.filename"
-                class="rounded-lg border text-left transition overflow-hidden flex flex-col"
-                :class="
-                  state.activeVideo === item.url
-                    ? 'border-amber-400 bg-amber-500/15'
-                    : 'border-base-100 bg-base-300 hover:border-base-content/30'
-                "
-                @click="patchState({ activeVideo: item.url })"
-              >
-                <div class="relative aspect-video w-full overflow-hidden bg-black/60">
-                  <img
-                    v-if="item.thumbUrl && !failedThumbs[item.filename]"
-                    :src="item.thumbUrl"
-                    :alt="item.name"
-                    loading="lazy"
-                    decoding="async"
-                    class="h-full w-full object-cover"
-                    @error="failedThumbs[item.filename] = true"
-                  />
                   <div
-                    class="absolute inset-x-0 top-0 p-1.5 flex items-center justify-between gap-1 bg-gradient-to-b from-black/70 to-transparent"
+                    class="relative aspect-video w-full shrink-0 overflow-hidden flex items-start justify-between p-1.5"
+                    style="background: radial-gradient(circle at 50% 45%, rgba(45, 70, 130, 0.9), #070b17 75%)"
                   >
-                    <span class="badge badge-xs badge-neutral">{{ item.category }}</span>
-                    <span
-                      v-if="item.heavyWarn"
-                      class="badge badge-xs badge-warning"
-                      title="File >180MB, sebaiknya kompres dengan scripts/compress-media.sh"
+                    <span class="badge badge-xs badge-accent">Built-in</span>
+                  </div>
+                  <div class="p-2 w-full min-w-0">
+                    <div class="text-xs font-semibold truncate">Procedural Starlight</div>
+                    <div class="text-[11px] opacity-60">Canvas • Zero RAM</div>
+                  </div>
+                </button>
+
+                <!-- Local MP4 Clips -->
+                <button
+                  v-for="item in filteredMedia"
+                  :key="item.filename"
+                  class="w-full rounded-lg border text-left transition overflow-hidden flex flex-col"
+                  :class="
+                    state.activeVideo === item.url
+                      ? 'border-amber-400 bg-amber-500/15'
+                      : 'border-base-100 bg-base-300 hover:border-base-content/30'
+                  "
+                  @click="patchState({ activeVideo: item.url })"
+                >
+                  <div class="relative aspect-video w-full shrink-0 overflow-hidden bg-black/60">
+                    <img
+                      v-if="item.thumbUrl && !failedThumbs[item.filename]"
+                      :src="item.thumbUrl"
+                      :alt="item.name"
+                      loading="lazy"
+                      decoding="async"
+                      class="absolute inset-0 h-full w-full object-cover"
+                      @error="failedThumbs[item.filename] = true"
+                    />
+                    <div
+                      class="absolute inset-x-0 top-0 p-1.5 flex items-center justify-between gap-1 bg-gradient-to-b from-black/70 to-transparent"
                     >
-                      Heavy
-                    </span>
+                      <span class="badge badge-xs badge-neutral">{{ item.category }}</span>
+                      <span
+                        v-if="item.heavyWarn"
+                        class="badge badge-xs badge-warning"
+                        title="File >180MB, sebaiknya kompres dengan scripts/compress-media.sh"
+                      >
+                        Heavy
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div class="p-2">
-                  <div class="text-xs font-semibold truncate" :title="item.name">
-                    {{ item.name }}
+                  <div class="p-2 w-full min-w-0">
+                    <div class="text-xs font-semibold truncate" :title="item.name">
+                      {{ item.name }}
+                    </div>
+                    <div class="text-[11px] opacity-60">{{ item.sizeMb }} MB</div>
                   </div>
-                  <div class="text-[11px] opacity-60">{{ item.sizeMb }} MB</div>
-                </div>
-              </button>
+                </button>
+              </div>
             </div>
 
             <div
@@ -619,6 +621,13 @@ async function loadMedia() {
   } catch (err) {
     console.error('Failed to scan media', err)
   }
+}
+
+function selectCategory(cat) {
+  for (const key of Object.keys(failedThumbs)) {
+    delete failedThumbs[key]
+  }
+  selectedCategory.value = cat
 }
 
 function nudgeBpm(delta) {
