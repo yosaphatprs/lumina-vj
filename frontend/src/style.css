@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Animasi masuk per karakter patah-patah (stepped stop-motion, low-latency) */
+@keyframes choppyIn {
+  0% {
+    opacity: 0.2;
+    transform: translateY(14px) scale(1.1) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+.lyric-char {
+  display: inline-block;
+  opacity: 0;
+  animation: choppyIn 0.15s steps(3, start) forwards;
+  animation-delay: var(--delay, 0ms);
+  will-change: transform, opacity;
+}
+
+.lyric-char.is-static,
+.lyric-char.is-idle {
+  opacity: 1;
+  animation: none;
+  transition: none; /* Wajib none agar jitter terasa patah-patah */
+}
