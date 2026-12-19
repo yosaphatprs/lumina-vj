@@ -204,10 +204,160 @@
         </div>
       </section>
 
-      <!-- CENTER COLUMN: Media Bin -->
-      <section class="lg:col-span-5 flex flex-col gap-4">
-        <div class="card bg-base-200 border border-base-100 flex-1">
-          <div class="card-body p-4 gap-3">
+      <!-- CENTER COLUMN: 3-Layer Mixer + Media Bin -->
+      <section class="lg:col-span-5 flex flex-col gap-4 min-h-0">
+        <!-- Compact Resolume-Style 3-Layer Mixer -->
+        <div class="card bg-base-200 border border-base-100">
+          <div class="card-body p-3 gap-2">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider opacity-70">
+                Layer Mixer (Keys 1/2/3)
+              </h2>
+              <span class="text-[11px] font-mono opacity-70">
+                Target: <b class="text-amber-300">L{{ activeLayer }}</b>
+              </span>
+            </div>
+
+            <!-- L1 Base -->
+            <div
+              class="rounded-md border px-2 py-1.5 flex items-center gap-2 transition"
+              :class="activeLayer === 1 ? 'border-amber-400 bg-amber-500/10' : 'border-base-100 bg-base-300/60'"
+            >
+              <button
+                class="btn btn-xs w-16 shrink-0"
+                :class="activeLayer === 1 ? 'btn-warning' : 'btn-ghost bg-base-200'"
+                @click="activeLayer = 1"
+                title="Target L1 Base (Shortcut: 1)"
+              >
+                L1 <kbd class="kbd kbd-xs">1</kbd>
+              </button>
+              <span class="text-[11px] truncate flex-1 min-w-0" :title="layerClipLabel(state.activeVideo, 'Starlight')">
+                {{ layerClipLabel(state.activeVideo, 'Starlight (BG)') }}
+              </span>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                class="range range-xs range-warning w-20 shrink-0"
+                :value="state.layer1Opacity"
+                title="L1 Opacity"
+                @input="patchState({ layer1Opacity: Number($event.target.value) })"
+              />
+              <button
+                class="btn btn-xs btn-ghost px-1.5 shrink-0"
+                :disabled="!state.activeVideo"
+                title="Clear L1 to Starlight"
+                @click="clearLayer(1)"
+              >
+                ✕
+              </button>
+            </div>
+
+            <!-- L2 Overlay -->
+            <div
+              class="rounded-md border px-2 py-1.5 flex items-center gap-2 transition"
+              :class="activeLayer === 2 ? 'border-sky-400 bg-sky-500/10' : 'border-base-100 bg-base-300/60'"
+            >
+              <button
+                class="btn btn-xs w-16 shrink-0"
+                :class="activeLayer === 2 ? 'btn-info' : 'btn-ghost bg-base-200'"
+                @click="activeLayer = 2"
+                title="Target L2 Overlay Loop (Shortcut: 2)"
+              >
+                L2 <kbd class="kbd kbd-xs">2</kbd>
+              </button>
+              <span class="text-[11px] truncate flex-1 min-w-0" :title="layerClipLabel(state.layer2Video, 'Empty')">
+                {{ layerClipLabel(state.layer2Video, 'Overlay (Empty)') }}
+              </span>
+              <select
+                class="select select-xs select-bordered text-[10px] w-20 shrink-0 px-1"
+                :value="state.layer2Blend"
+                title="L2 Blend Mode"
+                @change="patchState({ layer2Blend: $event.target.value })"
+              >
+                <option v-for="bm in blendModes" :key="bm.value" :value="bm.value">
+                  {{ bm.label }}
+                </option>
+              </select>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                class="range range-xs range-info w-16 shrink-0"
+                :value="state.layer2Opacity"
+                title="L2 Opacity"
+                @input="patchState({ layer2Opacity: Number($event.target.value) })"
+              />
+              <button
+                class="btn btn-xs btn-ghost px-1.5 shrink-0"
+                :disabled="!state.layer2Video"
+                title="Clear L2"
+                @click="clearLayer(2)"
+              >
+                ✕
+              </button>
+            </div>
+
+            <!-- L3 FX Once -->
+            <div
+              class="rounded-md border px-2 py-1.5 flex items-center gap-2 transition"
+              :class="activeLayer === 3 ? 'border-fuchsia-400 bg-fuchsia-500/10' : 'border-base-100 bg-base-300/60'"
+            >
+              <button
+                class="btn btn-xs w-16 shrink-0"
+                :class="activeLayer === 3 ? 'btn-secondary' : 'btn-ghost bg-base-200'"
+                @click="activeLayer = 3"
+                title="Target L3 FX Play Once (Shortcut: 3)"
+              >
+                L3 <kbd class="kbd kbd-xs">3</kbd>
+              </button>
+              <span class="text-[11px] truncate flex-1 min-w-0" :title="layerClipLabel(state.layer3Video, 'FX Once')">
+                {{ layerClipLabel(state.layer3Video, 'FX Once (Empty)') }}
+              </span>
+              <select
+                class="select select-xs select-bordered text-[10px] w-20 shrink-0 px-1"
+                :value="state.layer3Blend"
+                title="L3 Blend Mode"
+                @change="patchState({ layer3Blend: $event.target.value })"
+              >
+                <option v-for="bm in blendModes" :key="bm.value" :value="bm.value">
+                  {{ bm.label }}
+                </option>
+              </select>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                class="range range-xs range-secondary w-16 shrink-0"
+                :value="state.layer3Opacity"
+                title="L3 Opacity"
+                @input="patchState({ layer3Opacity: Number($event.target.value) })"
+              />
+              <button
+                class="btn btn-xs btn-ghost px-1 shrink-0"
+                :disabled="!state.layer3Video"
+                title="Re-trigger L3 FX Once"
+                @click="retriggerLayer3"
+              >
+                ↻
+              </button>
+              <button
+                class="btn btn-xs btn-ghost px-1.5 shrink-0"
+                :disabled="!state.layer3Video"
+                title="Clear L3"
+                @click="clearLayer(3)"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card bg-base-200 border border-base-100 flex-1 min-h-0">
+          <div class="card-body p-4 gap-3 min-h-0">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-xs font-bold uppercase tracking-wider opacity-70">
                 Media Clips (./media) — {{ filteredMedia.length }} files
@@ -235,24 +385,25 @@
               </button>
             </div>
 
-            <!-- Clip Grid -->
-            <div class="max-h-[65vh] overflow-y-auto pr-1">
+            <!-- Clip Grid (scroll wrapper terpisah dari grid) -->
+            <div class="max-h-[65vh] overflow-y-auto pr-1 min-h-0">
               <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 auto-rows-max items-start">
                 <!-- Built-in Procedural Card -->
                 <button
                   class="w-full rounded-lg border text-left transition overflow-hidden flex flex-col"
                   :class="
-                    state.activeVideo === ''
+                    activeLayer === 1 && state.activeVideo === ''
                       ? 'border-amber-400 bg-amber-500/15'
                       : 'border-base-100 bg-base-300 hover:border-base-content/30'
                   "
-                  @click="patchState({ activeVideo: '' })"
+                  @click="assignClip('')"
                 >
                   <div
                     class="relative aspect-video w-full shrink-0 overflow-hidden flex items-start justify-between p-1.5"
                     style="background: radial-gradient(circle at 50% 45%, rgba(45, 70, 130, 0.9), #070b17 75%)"
                   >
                     <span class="badge badge-xs badge-accent">Built-in</span>
+                    <span v-if="state.activeVideo === ''" class="badge badge-xs badge-warning">L1</span>
                   </div>
                   <div class="p-2 w-full min-w-0">
                     <div class="text-xs font-semibold truncate">Procedural Starlight</div>
@@ -265,12 +416,8 @@
                   v-for="item in filteredMedia"
                   :key="item.filename"
                   class="w-full rounded-lg border text-left transition overflow-hidden flex flex-col"
-                  :class="
-                    state.activeVideo === item.url
-                      ? 'border-amber-400 bg-amber-500/15'
-                      : 'border-base-100 bg-base-300 hover:border-base-content/30'
-                  "
-                  @click="patchState({ activeVideo: item.url })"
+                  :class="clipCardBorderClass(item.url)"
+                  @click="assignClip(item.url)"
                 >
                   <div class="relative aspect-video w-full shrink-0 overflow-hidden bg-black/60">
                     <img
@@ -293,6 +440,11 @@
                       >
                         Heavy
                       </span>
+                    </div>
+                    <div class="absolute inset-x-0 bottom-0 p-1 flex items-center justify-end gap-1">
+                      <span v-if="state.activeVideo === item.url" class="badge badge-xs badge-warning">L1</span>
+                      <span v-if="state.layer2Video === item.url" class="badge badge-xs badge-info">L2</span>
+                      <span v-if="state.layer3Video === item.url" class="badge badge-xs badge-secondary">L3</span>
                     </div>
                   </div>
                   <div class="p-2 w-full min-w-0">
@@ -341,9 +493,18 @@
         <!-- Kinetic Lyrics Styling -->
         <div class="card bg-base-200 border border-base-100">
           <div class="card-body p-4 gap-3">
-            <h2 class="text-xs font-bold uppercase tracking-wider opacity-70">
-              Kinetic Lyrics Style
-            </h2>
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold uppercase tracking-wider opacity-70">
+                Kinetic Lyrics Style
+              </h2>
+              <button
+                class="btn btn-xs btn-ghost"
+                title="Putar ulang animasi slide saat ini"
+                @click="replayLyricAnimation"
+              >
+                ↻ Replay
+              </button>
+            </div>
 
             <div class="grid grid-cols-3 gap-1.5">
               <button
@@ -367,6 +528,126 @@
               >
                 {{ rv }}
               </button>
+            </div>
+
+            <!-- Animation Style Picker -->
+            <div>
+              <span class="text-[11px] opacity-70 block mb-1">Entrance Animation</span>
+              <div class="grid grid-cols-3 gap-1.5">
+                <button
+                  v-for="anim in animationOptions"
+                  :key="anim.value"
+                  class="btn btn-xs"
+                  :class="state.lyricAnimation === anim.value ? 'btn-warning' : 'btn-ghost bg-base-300'"
+                  @click="patchState({ lyricAnimation: anim.value, lyricTriggerId: (state.lyricTriggerId || 0) + 1 })"
+                >
+                  {{ anim.label }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Animation Speed Slider -->
+            <div v-if="state.lyricReveal !== 'static'">
+              <div class="flex justify-between text-xs mb-1">
+                <span>Animation Speed</span>
+                <span class="font-mono">
+                  {{ (state.lyricAnimSpeed || 1).toFixed(2) }}x
+                  <span class="opacity-60">(~{{ estAnimTotalLabel }})</span>
+                </span>
+              </div>
+              <input
+                type="range"
+                min="0.15"
+                max="2.5"
+                step="0.05"
+                class="range range-xs range-warning"
+                :value="state.lyricAnimSpeed || 1.0"
+                @input="patchState({ lyricAnimSpeed: Number($event.target.value) })"
+                @change="patchState({ lyricAnimSpeed: Number($event.target.value), lyricTriggerId: (state.lyricTriggerId || 0) + 1 })"
+              />
+              <div class="flex justify-between text-[10px] opacity-50 font-mono">
+                <span>Slow (0.15x)</span>
+                <span>1.0x</span>
+                <span>Fast (2.5x)</span>
+              </div>
+            </div>
+
+            <!-- Offline Local Font Switcher (./fonts) -->
+            <div class="rounded-lg bg-base-300/60 border border-base-100 p-2.5 flex flex-col gap-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+                  Local Fonts ({{ fontFamilies.length }})
+                </span>
+                <button class="btn btn-xs btn-ghost h-5 min-h-0 px-1.5" @click="loadLocalFonts">
+                  Refresh
+                </button>
+              </div>
+
+              <!-- Main Font Controls -->
+              <div class="flex flex-col gap-1">
+                <span class="text-[10px] opacity-60">Main Font (Mix / Clean)</span>
+                <div class="flex items-center gap-1.5">
+                  <select
+                    class="select select-xs select-bordered flex-1 min-w-0"
+                    :value="state.lyricMainFont"
+                    @change="patchState({ lyricMainFont: $event.target.value })"
+                  >
+                    <option value="">System Sans (Default)</option>
+                    <option v-for="fam in fontFamilies" :key="`main-${fam.family}`" :value="fam.family">
+                      {{ fam.family }}
+                    </option>
+                  </select>
+                  <select
+                    class="select select-xs select-bordered w-16 shrink-0 font-mono"
+                    :value="state.lyricMainWeight"
+                    title="Main Weight"
+                    @change="patchState({ lyricMainWeight: Number($event.target.value) })"
+                  >
+                    <option v-for="w in fontWeights" :key="`mw-${w}`" :value="w">{{ w }}</option>
+                  </select>
+                  <button
+                    class="btn btn-xs italic w-8 shrink-0"
+                    :class="state.lyricMainItalic ? 'btn-primary' : 'btn-ghost bg-base-200'"
+                    title="Main Italic"
+                    @click="patchState({ lyricMainItalic: !state.lyricMainItalic })"
+                  >
+                    I
+                  </button>
+                </div>
+              </div>
+
+              <!-- Accent Font Controls -->
+              <div class="flex flex-col gap-1">
+                <span class="text-[10px] opacity-60">Accent Font (Retro / *kata*)</span>
+                <div class="flex items-center gap-1.5">
+                  <select
+                    class="select select-xs select-bordered flex-1 min-w-0"
+                    :value="state.lyricAccentFont"
+                    @change="patchState({ lyricAccentFont: $event.target.value })"
+                  >
+                    <option value="">System Serif (Default)</option>
+                    <option v-for="fam in fontFamilies" :key="`acc-${fam.family}`" :value="fam.family">
+                      {{ fam.family }}
+                    </option>
+                  </select>
+                  <select
+                    class="select select-xs select-bordered w-16 shrink-0 font-mono"
+                    :value="state.lyricAccentWeight"
+                    title="Accent Weight"
+                    @change="patchState({ lyricAccentWeight: Number($event.target.value) })"
+                  >
+                    <option v-for="w in fontWeights" :key="`aw-${w}`" :value="w">{{ w }}</option>
+                  </select>
+                  <button
+                    class="btn btn-xs italic w-8 shrink-0"
+                    :class="state.lyricAccentItalic ? 'btn-primary' : 'btn-ghost bg-base-200'"
+                    title="Accent Italic"
+                    @click="patchState({ lyricAccentItalic: !state.lyricAccentItalic })"
+                  >
+                    I
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div class="flex items-center justify-between">
@@ -440,7 +721,7 @@
               <input
                 v-model="ppForm.host"
                 type="text"
-                placeholder="192.168.1.10"
+                placeholder="192.168.50.10"
                 class="input input-xs input-bordered col-span-2 font-mono"
               />
               <input
@@ -538,7 +819,7 @@
                 :key="idx"
                 class="btn btn-xs justify-start font-normal truncate"
                 :class="state.lyricText === slide ? 'btn-primary' : 'btn-ghost bg-base-300'"
-                @click="patchState({ lyricText: slide, lyricVisible: true })"
+                @click="sendLyricSlide(slide)"
               >
                 {{ slide.replace(/\n/g, ' / ') }}
               </button>
@@ -552,7 +833,7 @@
             />
             <button
               class="btn btn-xs btn-outline w-full"
-              @click="patchState({ lyricText: customLyric, lyricVisible: true })"
+              @click="sendLyricSlide(customLyric)"
             >
               Send Custom Lyric
             </button>
@@ -564,25 +845,96 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useVjSocket } from '../composables/useVjSocket'
+import { useLocalFonts } from '../composables/useLocalFonts'
 
 const { connected, state, patchState, triggerFx } = useVjSocket()
+const { fontFamilies, loadLocalFonts } = useLocalFonts()
 
-const showPreview = ref(true)
+const PP_STORAGE_KEY = 'lumina_vj_pp_form'
+
+function loadSavedPpForm() {
+  try {
+    const raw = localStorage.getItem(PP_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    return {
+      host: typeof parsed.host === 'string' && parsed.host.trim() ? parsed.host.trim() : '192.168.50.10',
+      port: Number.isFinite(Number(parsed.port)) && Number(parsed.port) > 0 ? Number(parsed.port) : 1025,
+      mode: parsed.mode === 'v7_stagedisplay' ? 'v7_stagedisplay' : 'v7_http'
+    }
+  } catch {
+    return null
+  }
+}
+
+const savedPpForm = loadSavedPpForm()
+const showPreview = ref(false)
+const activeLayer = ref(1)
 const mediaList = ref([])
 const failedThumbs = reactive({})
 const selectedCategory = ref('ALL')
 const customLyric = ref('Gita sorga bergema\nLahir *Raja* Mulia')
 
 const ppForm = reactive({
-  host: '127.0.0.1',
-  port: 1025,
-  mode: 'v7_http',
+  host: savedPpForm?.host || '192.168.50.10',
+  port: savedPpForm?.port || 1025,
+  mode: savedPpForm?.mode || 'v7_http',
   password: ''
 })
 const ppTestLoading = ref(false)
 const ppTestResult = ref(null)
+
+watch(
+  () => [ppForm.host, ppForm.port, ppForm.mode],
+  ([host, port, mode]) => {
+    try {
+      localStorage.setItem(PP_STORAGE_KEY, JSON.stringify({ host, port, mode }))
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }
+)
+
+const blendModes = [
+  { value: 'screen', label: 'Screen' },
+  { value: 'lighten', label: 'Lighten' },
+  { value: 'plus-lighter', label: 'Add' },
+  { value: 'overlay', label: 'Overlay' },
+  { value: 'multiply', label: 'Multiply' },
+  { value: 'color-dodge', label: 'Dodge' },
+  { value: 'hard-light', label: 'Hard Lt' },
+  { value: 'normal', label: 'Normal' }
+]
+
+const animationOptions = [
+  { value: 'choppy', label: 'Choppy' },
+  { value: 'fade', label: 'Fade' },
+  { value: 'slide-up', label: 'Slide Up' },
+  { value: 'zoom', label: 'Zoom' },
+  { value: 'blur', label: 'Blur' },
+  { value: 'typewriter', label: 'Type' }
+]
+
+const fontWeights = [300, 400, 500, 600, 700, 800, 900]
+
+const ANIM_BASE_TIMING = {
+  choppy: { char: 150, reveal: 160 },
+  fade: { char: 420, reveal: 280 },
+  'slide-up': { char: 280, reveal: 160 },
+  zoom: { char: 260, reveal: 160 },
+  blur: { char: 480, reveal: 300 },
+  typewriter: { char: 50, reveal: 240 }
+}
+
+const estAnimTotalLabel = computed(() => {
+  const timing = ANIM_BASE_TIMING[state.lyricAnimation] || ANIM_BASE_TIMING.choppy
+  const speed = Math.max(0.15, Math.min(3.0, Number(state.lyricAnimSpeed) || 1.0))
+  const totalMs = Math.round((timing.char + timing.reveal) / speed)
+  return totalMs >= 1000 ? `${(totalMs / 1000).toFixed(1)}s` : `${totalMs}ms`
+})
 
 const maskOptions = [
   { value: 'vertical-panels', label: 'Panels' },
@@ -630,6 +982,69 @@ function selectCategory(cat) {
   selectedCategory.value = cat
 }
 
+function layerClipLabel(url, fallback) {
+  if (!url) return fallback
+  const found = mediaList.value.find((m) => m.url === url)
+  if (found) return found.name
+  try {
+    return decodeURIComponent(url.split('/').pop() || fallback)
+  } catch {
+    return fallback
+  }
+}
+
+function assignClip(url) {
+  if (activeLayer.value === 1) {
+    patchState({ activeVideo: url })
+  } else if (activeLayer.value === 2) {
+    patchState({ layer2Video: url })
+  } else if (activeLayer.value === 3) {
+    if (!url) {
+      patchState({ layer3Video: '' })
+    } else {
+      patchState({
+        layer3Video: url,
+        layer3TriggerId: (state.layer3TriggerId || 0) + 1
+      })
+    }
+  }
+}
+
+function clearLayer(layer) {
+  if (layer === 1) patchState({ activeVideo: '' })
+  else if (layer === 2) patchState({ layer2Video: '' })
+  else if (layer === 3) patchState({ layer3Video: '' })
+}
+
+function retriggerLayer3() {
+  if (!state.layer3Video) return
+  patchState({ layer3TriggerId: (state.layer3TriggerId || 0) + 1 })
+}
+
+function clipCardBorderClass(url) {
+  if (state.activeVideo === url && activeLayer.value === 1) return 'border-amber-400 bg-amber-500/15'
+  if (state.layer2Video === url && activeLayer.value === 2) return 'border-sky-400 bg-sky-500/15'
+  if (state.layer3Video === url && activeLayer.value === 3) return 'border-fuchsia-400 bg-fuchsia-500/15'
+  if (state.activeVideo === url) return 'border-amber-400/60 bg-amber-500/10'
+  if (state.layer2Video === url) return 'border-sky-400/60 bg-sky-500/10'
+  if (state.layer3Video === url) return 'border-fuchsia-400/60 bg-fuchsia-500/10'
+  return 'border-base-100 bg-base-300 hover:border-base-content/30'
+}
+
+function sendLyricSlide(text) {
+  patchState({
+    lyricText: text,
+    lyricVisible: true,
+    lyricTriggerId: (state.lyricTriggerId || 0) + 1
+  })
+}
+
+function replayLyricAnimation() {
+  patchState({
+    lyricTriggerId: (state.lyricTriggerId || 0) + 1
+  })
+}
+
 function nudgeBpm(delta) {
   const next = Math.max(40, Math.min(240, Math.round(state.targetBpm + delta)))
   patchState({ targetBpm: next })
@@ -670,9 +1085,12 @@ async function loadProPresenterConfig() {
     const res = await fetch('/api/propresenter/config')
     if (res.ok) {
       const cfg = await res.json()
-      if (cfg.host) ppForm.host = cfg.host
-      if (cfg.port) ppForm.port = cfg.port
-      if (cfg.mode) ppForm.mode = cfg.mode
+      // Prioritaskan localStorage jika user sudah punya setting tersimpan (kecuali backend sudah connected live)
+      if (!savedPpForm || state.proPresenterConnected) {
+        if (cfg.host) ppForm.host = cfg.host
+        if (cfg.port) ppForm.port = cfg.port
+        if (cfg.mode) ppForm.mode = cfg.mode
+      }
     }
   } catch (err) {
     console.error('Failed to load ProPresenter config', err)
@@ -731,6 +1149,12 @@ function onKeyDown(e) {
   if (e.code === 'Space') {
     e.preventDefault()
     handleTapTempo()
+  } else if (e.key === '1') {
+    activeLayer.value = 1
+  } else if (e.key === '2') {
+    activeLayer.value = 2
+  } else if (e.key === '3') {
+    activeLayer.value = 3
   } else if (e.key.toLowerCase() === 'q') {
     triggerFx('flash')
   } else if (e.key.toLowerCase() === 'w') {
@@ -744,6 +1168,7 @@ function onKeyDown(e) {
 
 onMounted(() => {
   loadMedia()
+  loadLocalFonts()
   loadProPresenterConfig()
   window.addEventListener('keydown', onKeyDown)
 })
