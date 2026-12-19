@@ -50,7 +50,7 @@ func NewProPresenterManager(onLyric LyricCallback, onStatus StatusCallback) *Pro
 	defaultNotesOverride := true
 	return &ProPresenterManager{
 		cfg: ProPresenterConfig{
-			Host:                  "127.0.0.1",
+			Host:                  "192.168.50.10",
 			Port:                  1025,
 			Mode:                  "v7_http",
 			UseSlideNotesOverride: &defaultNotesOverride,
@@ -72,7 +72,7 @@ func (m *ProPresenterManager) Connect(cfg ProPresenterConfig) {
 	m.Disconnect()
 
 	if cfg.Host == "" {
-		cfg.Host = "127.0.0.1"
+		cfg.Host = "192.168.50.10"
 	}
 	if cfg.Port <= 0 {
 		cfg.Port = 1025
