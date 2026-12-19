@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Animasi masuk per karakter patah-patah (stepped stop-motion, low-latency) */
+/* Animasi masuk per karakter — semua dioptimasi low-latency untuk ibadah live */
 @keyframes choppyIn {
   0% {
     opacity: 0.2;
@@ -14,17 +14,104 @@
   }
 }
 
+@keyframes lyricFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes lyricSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(0.55em);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes lyricZoomIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes lyricBlurIn {
+  0% {
+    opacity: 0;
+    filter: blur(18px);
+    transform: scale(1.14);
+  }
+  55% {
+    opacity: 0.72;
+    filter: blur(6px);
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: scale(1);
+  }
+}
+
+@keyframes lyricTypePop {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 .lyric-char {
   display: inline-block;
-  opacity: 0;
-  animation: choppyIn 0.15s steps(3, start) forwards;
-  animation-delay: var(--delay, 0ms);
   will-change: transform, opacity;
+}
+
+.lyric-char.anim-choppy {
+  opacity: 0;
+  animation: choppyIn var(--anim-dur, 0.15s) steps(3, start) var(--delay, 0ms) both;
+}
+
+.lyric-char.anim-fade {
+  opacity: 0;
+  animation: lyricFadeIn var(--anim-dur, 0.42s) ease-in-out var(--delay, 0ms) both;
+}
+
+.lyric-char.anim-slide-up {
+  opacity: 0;
+  animation: lyricSlideUp var(--anim-dur, 0.28s) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) both;
+}
+
+.lyric-char.anim-zoom {
+  opacity: 0;
+  animation: lyricZoomIn var(--anim-dur, 0.26s) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) both;
+}
+
+.lyric-char.anim-blur {
+  opacity: 0;
+  animation: lyricBlurIn var(--anim-dur, 0.48s) cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0ms) both;
+  will-change: transform, opacity, filter;
+}
+
+.lyric-char.anim-typewriter {
+  opacity: 0;
+  animation: lyricTypePop var(--anim-dur, 0.05s) steps(1, end) var(--delay, 0ms) both;
 }
 
 .lyric-char.is-static,
 .lyric-char.is-idle {
   opacity: 1;
   animation: none;
+  filter: none;
   transition: none; /* Wajib none agar jitter terasa patah-patah */
 }

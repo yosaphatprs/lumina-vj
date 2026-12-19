@@ -1,15 +1,23 @@
 <template>
   <div class="relative h-screen w-screen overflow-hidden bg-black cursor-none">
-    <!-- Layer 1: Dual-Deck Video / Procedural Ambient -->
+    <!-- 3-Layer Resolume-Style Video Compositor (L1 Base, L2 Overlay, L3 FX Once) -->
     <DualDeckPlayer
       :active-video="state.activeVideo"
+      :layer1-opacity="state.layer1Opacity"
+      :layer2-video="state.layer2Video"
+      :layer2-opacity="state.layer2Opacity"
+      :layer2-blend="state.layer2Blend"
+      :layer3-video="state.layer3Video"
+      :layer3-opacity="state.layer3Opacity"
+      :layer3-blend="state.layer3Blend"
+      :layer3-trigger-id="state.layer3TriggerId"
       :base-bpm="state.baseBpm"
       :target-bpm="state.targetBpm"
       :crossfade-ms="state.crossfadeMs"
       :dimmer="state.dimmer"
     />
 
-    <!-- Layer 2: Shaping Mask & FX Hits -->
+    <!-- Shaping Mask & FX Hits -->
     <ShapingOverlay
       ref="overlayRef"
       :mask-style="state.maskStyle"
@@ -17,17 +25,27 @@
       :target-bpm="state.targetBpm"
     />
 
-    <!-- Layer 3: Retro Kinetic Lyrics -->
+    <!-- Retro Kinetic Lyrics -->
     <KineticLyrics
       :text="state.lyricText"
       :visible="state.lyricVisible"
       :lyric-style="state.lyricStyle"
       :reveal-mode="state.lyricReveal"
+      :animation="state.lyricAnimation"
+      :anim-speed="state.lyricAnimSpeed"
+      :trigger-id="state.lyricTriggerId"
+      :slide-uuid="state.proPresenterSlideUuid"
       :used-effect="state.lyricUsedEffect"
       :jitter-mode="state.lyricJitterMode"
       :jitter-fps="state.lyricJitterFps"
       :target-bpm="state.targetBpm"
       :scale="state.lyricScale"
+      :main-font="state.lyricMainFont"
+      :accent-font="state.lyricAccentFont"
+      :main-italic="state.lyricMainItalic"
+      :main-weight="state.lyricMainWeight"
+      :accent-italic="state.lyricAccentItalic"
+      :accent-weight="state.lyricAccentWeight"
     />
 
     <!-- Master Blackout Curtain -->
@@ -39,15 +57,21 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useVjSocket } from '../composables/useVjSocket'
+import { useLocalFonts } from '../composables/useLocalFonts'
 import DualDeckPlayer from '../components/DualDeckPlayer.vue'
 import ShapingOverlay from '../components/ShapingOverlay.vue'
 import KineticLyrics from '../components/KineticLyrics.vue'
 
 const overlayRef = ref(null)
+const { loadLocalFonts } = useLocalFonts()
 
 const { state } = useVjSocket((fx) => {
   overlayRef.value?.triggerHit(fx.effect, fx.intensity ?? 1.0)
+})
+
+onMounted(() => {
+  loadLocalFonts()
 })
 </script>
