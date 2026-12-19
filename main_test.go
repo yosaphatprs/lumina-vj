@@ -15,17 +15,25 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/lumina-vj/lumina-vj/internal/fonts"
 	"github.com/lumina-vj/lumina-vj/internal/hub"
 	"github.com/lumina-vj/lumina-vj/internal/media"
 )
 
 func TestRESTEndpointsAndProPresenterIntegration(t *testing.T) {
 	mediaDir := t.TempDir()
+	fontsDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(mediaDir, "GP - Rise.mp4"), []byte("video"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(fontsDir, "TestSerif-Italic.woff2"), []byte("font"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fontsDir, "notes.txt"), []byte("ignore"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
-	e, stateHub, ppMgr := newServer(mediaDir)
+	e, stateHub, ppMgr := newServer(mediaDir, fontsDir)
 	defer ppMgr.Disconnect()
 
 	srv := httptest.NewServer(e)
@@ -79,6 +87,31 @@ func TestRESTEndpointsAndProPresenterIntegration(t *testing.T) {
 		t.Fatalf("expected 404 for missing media, got %d", resp.StatusCode)
 	}
 
+	// 2c. GET /api/fonts
+	resp, err = http.Get(srv.URL + "/api/fonts")
+	if err != nil {
+		t.Fatalf("GET /api/fonts failed: %v", err)
+	}
+	var fontItems []fonts.FontItem
+	if err := json.NewDecoder(resp.Body).Decode(&fontItems); err != nil {
+		_ = resp.Body.Close()
+		t.Fatalf("decode /api/fonts: %v", err)
+	}
+	_ = resp.Body.Close()
+	if len(fontItems) != 1 || fontItems[0].Family != "TestSerif" || fontItems[0].Style != "italic" || fontItems[0].URL != "/fonts/TestSerif-Italic.woff2" {
+		t.Fatalf("unexpected /api/fonts items: %+v", fontItems)
+	}
+
+	// 2d. GET /fonts/<file> serves local font
+	resp, err = http.Get(srv.URL + fontItems[0].URL)
+	if err != nil {
+		t.Fatalf("GET %s failed: %v", fontItems[0].URL, err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 serving local font, got %d", resp.StatusCode)
+	}
+
 	// 3. Mock ProPresenter 7.14.1 server for /version + /v1/status/slide + /v1/status/updates
 	ppMock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -90,8 +123,15 @@ func TestRESTEndpointsAndProPresenterIntegration(t *testing.T) {
 			_, _ = w.Write([]byte(`{"current":{"text":"Plain Lyric","notes":"*Notes* Lyric","uuid":"pp-uuid-1"}}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/status/updates":
 			w.Header().Set("Content-Type", "application/json")
-			if f, ok := w.(http.Flusher); ok {
-				f.Flush()
+			flusher, _ := w.(http.Flusher)
+			if flusher != nil {
+				flusher.Flush()
+			}
+			// Emit second slide with IDENTICAL text/notes but NEW uuid -> must bump LyricTriggerID
+			time.Sleep(120 * time.Millisecond)
+			_, _ = fmt.Fprint(w, "{\"url\":\"status/slide\",\"data\":{\"current\":{\"text\":\"Plain Lyric\",\"notes\":\"*Notes* Lyric\",\"uuid\":\"pp-uuid-2\"}}}\r\n\r\n")
+			if flusher != nil {
+				flusher.Flush()
 			}
 			<-r.Context().Done()
 		default:
@@ -167,10 +207,10 @@ func TestRESTEndpointsAndProPresenterIntegration(t *testing.T) {
 	}
 
 	got := waitForState(func(s hub.LiveState) bool {
-		return s.ProPresenterConnected && s.LyricText == "*Notes* Lyric" && s.ProPresenterSlideUUID == "pp-uuid-1"
-	}, "initial ProPresenter notes lyric")
-	if got.LyricText != "*Notes* Lyric" {
-		t.Fatalf("got LyricText=%q, want *Notes* Lyric", got.LyricText)
+		return s.ProPresenterConnected && s.LyricText == "*Notes* Lyric" && s.ProPresenterSlideUUID == "pp-uuid-2" && s.LyricTriggerID >= 2
+	}, "same-text second slide UUID bumps LyricTriggerID")
+	if got.LyricText != "*Notes* Lyric" || got.LyricTriggerID < 2 {
+		t.Fatalf("got LyricText=%q triggerId=%d, want *Notes* Lyric with triggerId>=2", got.LyricText, got.LyricTriggerID)
 	}
 
 	// Toggle useSlideNotesOverride=false via WebSocket -> server must immediately switch LyricText to plain text

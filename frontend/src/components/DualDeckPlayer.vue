@@ -1,21 +1,52 @@
 <template>
   <div class="absolute inset-0 overflow-hidden bg-black">
-    <!-- Built-in Procedural Starlight BG saat tidak ada video dipilih -->
-    <canvas
-      v-show="!hasVideo"
-      ref="ambientCanvas"
-      class="absolute inset-0 h-full w-full object-cover"
-      width="1280"
-      height="720"
-    />
+    <!-- L1 BASE LAYER: Built-in Procedural Starlight BG + Dual-Deck Video Crossfade -->
+    <div
+      class="absolute inset-0 transition-opacity duration-150"
+      :style="{ opacity: clamp01(layer1Opacity) }"
+    >
+      <canvas
+        v-show="!hasVideo"
+        ref="ambientCanvas"
+        class="absolute inset-0 h-full w-full object-cover"
+        width="1280"
+        height="720"
+      />
 
-    <!-- Dual-Deck Video Crossfade -->
+      <video
+        ref="deckA"
+        class="absolute inset-0 h-full w-full object-cover transition-opacity ease-linear"
+        :style="{
+          opacity: activeDeck === 'A' && hasVideo ? 1 : 0,
+          transitionDuration: `${crossfadeMs}ms`
+        }"
+        muted
+        loop
+        playsinline
+        preload="auto"
+      />
+
+      <video
+        ref="deckB"
+        class="absolute inset-0 h-full w-full object-cover transition-opacity ease-linear"
+        :style="{
+          opacity: activeDeck === 'B' && hasVideo ? 1 : 0,
+          transitionDuration: `${crossfadeMs}ms`
+        }"
+        muted
+        loop
+        playsinline
+        preload="auto"
+      />
+    </div>
+
+    <!-- L2 OVERLAY LAYER: Loop video dengan CSS mix-blend-mode -->
     <video
-      ref="deckA"
-      class="absolute inset-0 h-full w-full object-cover transition-opacity ease-linear"
+      ref="layer2Deck"
+      class="pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-200"
       :style="{
-        opacity: activeDeck === 'A' && hasVideo ? 1 : 0,
-        transitionDuration: `${crossfadeMs}ms`
+        opacity: hasLayer2 ? clamp01(layer2Opacity) : 0,
+        mixBlendMode: layer2Blend || 'screen'
       }"
       muted
       loop
@@ -23,23 +54,25 @@
       preload="auto"
     />
 
+    <!-- L3 FX LAYER: Play Once & Clear (non-loop one-shot video) -->
     <video
-      ref="deckB"
-      class="absolute inset-0 h-full w-full object-cover transition-opacity ease-linear"
+      ref="layer3Deck"
+      class="pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-150"
       :style="{
-        opacity: activeDeck === 'B' && hasVideo ? 1 : 0,
-        transitionDuration: `${crossfadeMs}ms`
+        opacity: layer3Playing ? clamp01(layer3Opacity) : 0,
+        mixBlendMode: layer3Blend || 'screen'
       }"
       muted
-      loop
       playsinline
       preload="auto"
+      @ended="onLayer3Ended"
+      @error="onLayer3Ended"
     />
 
     <!-- Background Dimmer (supaya teks lirik tetap kontras dibaca jemaat) -->
     <div
       class="pointer-events-none absolute inset-0 bg-black transition-opacity duration-200"
-      :style="{ opacity: Math.max(0, Math.min(1, 1 - dimmer)) }"
+      :style="{ opacity: clamp01(1 - dimmer) }"
     />
   </div>
 </template>
@@ -49,6 +82,14 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps({
   activeVideo: { type: String, default: '' },
+  layer1Opacity: { type: Number, default: 1.0 },
+  layer2Video: { type: String, default: '' },
+  layer2Opacity: { type: Number, default: 0.75 },
+  layer2Blend: { type: String, default: 'screen' },
+  layer3Video: { type: String, default: '' },
+  layer3Opacity: { type: Number, default: 1.0 },
+  layer3Blend: { type: String, default: 'screen' },
+  layer3TriggerId: { type: Number, default: 0 },
   baseBpm: { type: Number, default: 100 },
   targetBpm: { type: Number, default: 100 },
   crossfadeMs: { type: Number, default: 800 },
@@ -57,10 +98,22 @@ const props = defineProps({
 
 const deckA = ref(null)
 const deckB = ref(null)
+const layer2Deck = ref(null)
+const layer3Deck = ref(null)
 const ambientCanvas = ref(null)
 const activeDeck = ref('A')
+const layer3Playing = ref(false)
+
+let lastLayer3Src = ''
+let lastLayer3Trigger = props.layer3TriggerId
+let mounted = false
 
 const hasVideo = computed(() => Boolean(props.activeVideo))
+const hasLayer2 = computed(() => Boolean(props.layer2Video))
+
+function clamp01(v) {
+  return Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0))
+}
 
 const playbackRate = computed(() => {
   const base = props.baseBpm > 0 ? props.baseBpm : 100
@@ -69,16 +122,24 @@ const playbackRate = computed(() => {
 })
 
 function applyRate() {
-  if (deckA.value) deckA.value.playbackRate = playbackRate.value
-  if (deckB.value) deckB.value.playbackRate = playbackRate.value
+  const rate = playbackRate.value
+  if (deckA.value) deckA.value.playbackRate = rate
+  if (deckB.value) deckB.value.playbackRate = rate
+  if (layer2Deck.value) layer2Deck.value.playbackRate = rate
+  if (layer3Deck.value) layer3Deck.value.playbackRate = rate
 }
 
 watch(playbackRate, applyRate)
 
+// L1 Base Dual-Deck Crossfade
 watch(
   () => props.activeVideo,
   (nextSrc) => {
-    if (!nextSrc) return
+    if (!nextSrc) {
+      deckA.value?.pause()
+      deckB.value?.pause()
+      return
+    }
     const nextDeckName = activeDeck.value === 'A' ? 'B' : 'A'
     const targetEl = nextDeckName === 'A' ? deckA.value : deckB.value
     const prevEl = activeDeck.value === 'A' ? deckA.value : deckB.value
@@ -102,6 +163,79 @@ watch(
   { immediate: true }
 )
 
+// L2 Overlay Loop
+watch(
+  () => props.layer2Video,
+  (nextSrc) => {
+    const el = layer2Deck.value
+    if (!el) return
+    if (!nextSrc) {
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+      return
+    }
+    el.src = nextSrc
+    el.load()
+    el.playbackRate = playbackRate.value
+    el.play().catch(() => {})
+  },
+  { immediate: true }
+)
+
+// L3 FX Play Once & Clear
+function onLayer3Ended() {
+  layer3Playing.value = false
+  if (layer3Deck.value) {
+    layer3Deck.value.pause()
+  }
+}
+
+watch(
+  () => [props.layer3TriggerId, props.layer3Video],
+  ([triggerId, nextSrc]) => {
+    const el = layer3Deck.value
+    if (!el) return
+
+    if (!nextSrc) {
+      layer3Playing.value = false
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+      lastLayer3Src = ''
+      lastLayer3Trigger = triggerId
+      return
+    }
+
+    // Hindari auto-play FX lama saat halaman /output baru dibuka
+    if (!mounted && triggerId === lastLayer3Trigger) return
+
+    if (triggerId === lastLayer3Trigger && nextSrc === lastLayer3Src) return
+    lastLayer3Trigger = triggerId
+
+    if (nextSrc !== lastLayer3Src) {
+      el.src = nextSrc
+      el.load()
+      lastLayer3Src = nextSrc
+    } else {
+      try {
+        el.currentTime = 0
+      } catch {
+        el.load()
+      }
+    }
+
+    el.playbackRate = playbackRate.value
+    el.play()
+      .then(() => {
+        layer3Playing.value = true
+      })
+      .catch(() => {
+        layer3Playing.value = false
+      })
+  }
+)
+
 // Procedural ambient canvas (fallback elegan jika folder media masih kosong)
 let rafId = null
 const stars = Array.from({ length: 75 }, () => ({
@@ -114,7 +248,7 @@ const stars = Array.from({ length: 75 }, () => ({
 
 function drawAmbient(now) {
   const canvas = ambientCanvas.value
-  if (canvas && !hasVideo.value) {
+  if (canvas && !hasVideo.value && props.layer1Opacity > 0.01) {
     const ctx = canvas.getContext('2d')
     const w = canvas.width
     const h = canvas.height
@@ -152,7 +286,14 @@ function drawAmbient(now) {
 }
 
 onMounted(() => {
+  mounted = true
   applyRate()
+  if (props.layer2Video && layer2Deck.value) {
+    layer2Deck.value.src = props.layer2Video
+    layer2Deck.value.load()
+    layer2Deck.value.playbackRate = playbackRate.value
+    layer2Deck.value.play().catch(() => {})
+  }
   rafId = requestAnimationFrame(drawAmbient)
 })
 

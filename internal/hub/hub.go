@@ -9,27 +9,44 @@ import (
 )
 
 type LiveState struct {
-	// Video & BPM
-	ActiveVideo string  `json:"activeVideo"`
-	BaseBPM     float64 `json:"baseBpm"`
-	TargetBPM   float64 `json:"targetBpm"`
-	CrossfadeMs int     `json:"crossfadeMs"`
-	Dimmer      float64 `json:"dimmer"`
-	Blackout    bool    `json:"blackout"`
+	// Video Compositor (3-Layer Resolume-style) & BPM
+	ActiveVideo     string  `json:"activeVideo"` // L1 Base clip URL ("" = procedural starlight)
+	Layer1Opacity   float64 `json:"layer1Opacity"`
+	Layer2Video     string  `json:"layer2Video"` // L2 Overlay loop URL
+	Layer2Opacity   float64 `json:"layer2Opacity"`
+	Layer2Blend     string  `json:"layer2Blend"` // screen | lighten | plus-lighter | overlay | multiply | normal
+	Layer3Video     string  `json:"layer3Video"` // L3 FX one-shot URL (play once & clear)
+	Layer3Opacity   float64 `json:"layer3Opacity"`
+	Layer3Blend     string  `json:"layer3Blend"`
+	Layer3TriggerID int     `json:"layer3TriggerId"`
+	BaseBPM         float64 `json:"baseBpm"`
+	TargetBPM       float64 `json:"targetBpm"`
+	CrossfadeMs     int     `json:"crossfadeMs"`
+	Dimmer          float64 `json:"dimmer"`
+	Blackout        bool    `json:"blackout"`
 
 	// Shaping Overlay / Mask
 	MaskStyle   string  `json:"maskStyle"`   // vertical-panels | arch | bars | circular | none
 	MaskOpacity float64 `json:"maskOpacity"` // 0.0 - 1.0
 
 	// Kinetic Lyrics
-	LyricText       string  `json:"lyricText"`
-	LyricVisible    bool    `json:"lyricVisible"`
-	LyricStyle      string  `json:"lyricStyle"`      // retro | mix | clean
-	LyricReveal     string  `json:"lyricReveal"`     // sequential | random | static
-	LyricUsedEffect bool    `json:"lyricUsedEffect"` // toggle SVG roughen/grit texture
-	LyricJitterMode string  `json:"lyricJitterMode"` // fps | bpm | off
-	LyricJitterFPS  int     `json:"lyricJitterFps"`  // 3 - 12
-	LyricScale      float64 `json:"lyricScale"`      // 0.6 - 1.5
+	LyricText         string  `json:"lyricText"`
+	LyricVisible      bool    `json:"lyricVisible"`
+	LyricStyle        string  `json:"lyricStyle"`        // retro | mix | clean
+	LyricReveal       string  `json:"lyricReveal"`       // sequential | random | static
+	LyricAnimation    string  `json:"lyricAnimation"`    // choppy | fade | slide-up | zoom | blur | typewriter
+	LyricAnimSpeed    float64 `json:"lyricAnimSpeed"`    // 0.15 - 3.0 (1.0 = default low-latency)
+	LyricTriggerID    int     `json:"lyricTriggerId"`    // increments on every slide trigger (even same text)
+	LyricUsedEffect   bool    `json:"lyricUsedEffect"`   // toggle SVG roughen/grit texture
+	LyricJitterMode   string  `json:"lyricJitterMode"`   // fps | bpm | off
+	LyricJitterFPS    int     `json:"lyricJitterFps"`    // 3 - 12
+	LyricScale        float64 `json:"lyricScale"`        // 0.6 - 1.5
+	LyricMainFont     string  `json:"lyricMainFont"`     // CSS font-family name from /api/fonts ("" = system fallback)
+	LyricAccentFont   string  `json:"lyricAccentFont"`   // CSS font-family for *accent* words / retro
+	LyricMainItalic   bool    `json:"lyricMainItalic"`   // italic toggle for main font
+	LyricMainWeight   int     `json:"lyricMainWeight"`   // 100 - 900
+	LyricAccentItalic bool    `json:"lyricAccentItalic"` // italic toggle for accent font
+	LyricAccentWeight int     `json:"lyricAccentWeight"` // 100 - 900
 
 	// Adapter status & ProPresenter options
 	ProPresenterConnected bool   `json:"proPresenterConnected"`
@@ -41,6 +58,14 @@ type LiveState struct {
 func DefaultState() LiveState {
 	return LiveState{
 		ActiveVideo:           "",
+		Layer1Opacity:         1.0,
+		Layer2Video:           "",
+		Layer2Opacity:         0.75,
+		Layer2Blend:           "screen",
+		Layer3Video:           "",
+		Layer3Opacity:         1.0,
+		Layer3Blend:           "screen",
+		Layer3TriggerID:       0,
 		BaseBPM:               100,
 		TargetBPM:             100,
 		CrossfadeMs:           800,
@@ -52,10 +77,19 @@ func DefaultState() LiveState {
 		LyricVisible:          true,
 		LyricStyle:            "retro",
 		LyricReveal:           "sequential",
+		LyricAnimation:        "choppy",
+		LyricAnimSpeed:        1.0,
+		LyricTriggerID:        0,
 		LyricUsedEffect:       true,
 		LyricJitterMode:       "fps",
 		LyricJitterFPS:        7,
 		LyricScale:            1.0,
+		LyricMainFont:         "",
+		LyricAccentFont:       "",
+		LyricMainItalic:       false,
+		LyricMainWeight:       600,
+		LyricAccentItalic:     true,
+		LyricAccentWeight:     400,
 		UseSlideNotesOverride: true,
 	}
 }
@@ -206,6 +240,25 @@ func (h *Hub) applyPatch(raw json.RawMessage) {
 	if h.state.LyricJitterFPS > 15 {
 		h.state.LyricJitterFPS = 15
 	}
+	h.state.Layer1Opacity = clampFloat(h.state.Layer1Opacity, 0, 1)
+	h.state.Layer2Opacity = clampFloat(h.state.Layer2Opacity, 0, 1)
+	h.state.Layer3Opacity = clampFloat(h.state.Layer3Opacity, 0, 1)
+	h.state.LyricMainWeight = clampInt(h.state.LyricMainWeight, 100, 900)
+	h.state.LyricAccentWeight = clampInt(h.state.LyricAccentWeight, 100, 900)
+	if !isValidBlend(h.state.Layer2Blend) {
+		h.state.Layer2Blend = "screen"
+	}
+	if !isValidBlend(h.state.Layer3Blend) {
+		h.state.Layer3Blend = "screen"
+	}
+	if !isValidAnimation(h.state.LyricAnimation) {
+		h.state.LyricAnimation = "choppy"
+	}
+	if h.state.LyricAnimSpeed <= 0 {
+		h.state.LyricAnimSpeed = 1.0
+	} else {
+		h.state.LyricAnimSpeed = clampFloat(h.state.LyricAnimSpeed, 0.15, 3.0)
+	}
 	snapshot := h.state
 	onPatch := h.onPatch
 	h.mu.Unlock()
@@ -253,4 +306,42 @@ func marshalEnvelope(msgType string, payload any) ([]byte, error) {
 		Type:    msgType,
 		Payload: p,
 	})
+}
+
+func clampFloat(v, min, max float64) float64 {
+	if v < min {
+		return min
+	}
+	if v > max {
+		return max
+	}
+	return v
+}
+
+func clampInt(v, min, max int) int {
+	if v < min {
+		return min
+	}
+	if v > max {
+		return max
+	}
+	return v
+}
+
+func isValidBlend(b string) bool {
+	switch b {
+	case "normal", "screen", "lighten", "plus-lighter", "overlay", "multiply", "color-dodge", "hard-light":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidAnimation(a string) bool {
+	switch a {
+	case "choppy", "fade", "slide-up", "zoom", "blur", "typewriter":
+		return true
+	default:
+		return false
+	}
 }

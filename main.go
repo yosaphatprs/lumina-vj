@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 
 	"github.com/lumina-vj/lumina-vj/internal/adapters"
+	"github.com/lumina-vj/lumina-vj/internal/fonts"
 	"github.com/lumina-vj/lumina-vj/internal/hub"
 	"github.com/lumina-vj/lumina-vj/internal/media"
 )
@@ -21,13 +22,14 @@ var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
 
-func newServer(mediaDir string) (*echo.Echo, *hub.Hub, *adapters.ProPresenterManager) {
+func newServer(mediaDir string, fontsDir string) (*echo.Echo, *hub.Hub, *adapters.ProPresenterManager) {
 	stateHub := hub.New()
 
 	ppManager := adapters.NewProPresenterManager(
 		func(text string) {
 			stateHub.UpdateState(func(s *hub.LiveState) {
 				s.LyricText = text
+				s.LyricTriggerID++
 			})
 		},
 		func(connected bool, errMsg string) {
@@ -47,6 +49,7 @@ func newServer(mediaDir string) (*echo.Echo, *hub.Hub, *adapters.ProPresenterMan
 			}
 			s.LyricText = resolvedLyric
 			s.ProPresenterSlideUUID = slide.UUID
+			s.LyricTriggerID++
 			return true
 		})
 	})
@@ -64,6 +67,8 @@ func newServer(mediaDir string) (*echo.Echo, *hub.Hub, *adapters.ProPresenterMan
 
 	// Static media streaming (mendukung HTTP Range untuk video looping)
 	e.Static("/media", mediaDir)
+	// Static offline fonts
+	e.Static("/fonts", fontsDir)
 
 	// WebSocket sinkronisasi real-time antar /controller dan /output
 	e.GET("/ws", func(c echo.Context) error {
@@ -84,6 +89,14 @@ func newServer(mediaDir string) (*echo.Echo, *hub.Hub, *adapters.ProPresenterMan
 
 	api.GET("/media", func(c echo.Context) error {
 		items, err := media.Scan(mediaDir)
+		if err != nil {
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
+		return c.JSON(http.StatusOK, items)
+	})
+
+	api.GET("/fonts", func(c echo.Context) error {
+		items, err := fonts.Scan(fontsDir)
 		if err != nil {
 			return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		}
@@ -159,19 +172,24 @@ func newServer(mediaDir string) (*echo.Echo, *hub.Hub, *adapters.ProPresenterMan
 func main() {
 	port := flag.Int("port", 8080, "HTTP server port")
 	mediaDir := flag.String("media", "./media", "Directory containing MP4/WebM background clips")
+	fontsDir := flag.String("fonts", "./fonts", "Directory containing local .woff2/.ttf/.otf fonts")
 	flag.Parse()
 
 	if err := os.MkdirAll(*mediaDir, 0o755); err != nil {
 		log.Fatalf("failed to ensure media dir: %v", err)
 	}
+	if err := os.MkdirAll(*fontsDir, 0o755); err != nil {
+		log.Fatalf("failed to ensure fonts dir: %v", err)
+	}
 
-	e, _, _ := newServer(*mediaDir)
+	e, _, _ := newServer(*mediaDir, *fontsDir)
 
 	addr := fmt.Sprintf(":%d", *port)
 	log.Printf("Lumina VJ berjalan di http://localhost%s", addr)
 	log.Printf("  -> Controller : http://localhost%s/controller", addr)
 	log.Printf("  -> Output     : http://localhost%s/output", addr)
 	log.Printf("  -> Media Dir  : %s", *mediaDir)
+	log.Printf("  -> Fonts Dir  : %s", *fontsDir)
 
 	if err := e.Start(addr); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)

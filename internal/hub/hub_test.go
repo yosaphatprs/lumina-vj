@@ -61,6 +61,12 @@ func TestDefaultState(t *testing.T) {
 	if !s.LyricVisible {
 		t.Fatal("expected LyricVisible default to be true")
 	}
+	if s.LyricAnimation != "choppy" || s.LyricAnimSpeed != 1.0 {
+		t.Fatalf("expected default LyricAnimation=choppy speed=1.0, got %q speed=%v", s.LyricAnimation, s.LyricAnimSpeed)
+	}
+	if s.Layer1Opacity != 1.0 || s.Layer2Blend != "screen" || s.Layer3Blend != "screen" {
+		t.Fatalf("unexpected layer defaults: l1=%v l2Blend=%q l3Blend=%q", s.Layer1Opacity, s.Layer2Blend, s.Layer3Blend)
+	}
 }
 
 func TestHubWebSocketSyncClampsAndFX(t *testing.T) {
@@ -91,7 +97,7 @@ func TestHubWebSocketSyncClampsAndFX(t *testing.T) {
 	}
 
 	// Send out-of-range values and toggle useSlideNotesOverride=false
-	patchJSON := `{"type":"update_state","payload":{"baseBpm":5,"targetBpm":999,"lyricJitterFps":99,"useSlideNotesOverride":false}}`
+	patchJSON := `{"type":"update_state","payload":{"baseBpm":5,"targetBpm":999,"lyricJitterFps":99,"useSlideNotesOverride":false,"layer1Opacity":2.5,"layer2Opacity":-0.5,"layer2Blend":"invalid","layer3Blend":"plus-lighter","lyricAnimation":"nope","lyricAnimSpeed":9.0,"lyricMainWeight":50,"lyricAccentWeight":1200}}`
 	if err := conn.WriteMessage(websocket.TextMessage, []byte(patchJSON)); err != nil {
 		t.Fatalf("write patch failed: %v", err)
 	}
@@ -107,6 +113,23 @@ func TestHubWebSocketSyncClampsAndFX(t *testing.T) {
 	if updated.BaseBPM != 100 || updated.TargetBPM != 300 || updated.LyricJitterFPS != 15 {
 		t.Fatalf("safety clamps failed: base=%v target=%v fps=%v", updated.BaseBPM, updated.TargetBPM, updated.LyricJitterFPS)
 	}
+	if updated.Layer1Opacity != 1 || updated.Layer2Opacity != 0 || updated.Layer2Blend != "screen" || updated.Layer3Blend != "plus-lighter" {
+		t.Fatalf("layer clamps failed: l1=%v l2=%v l2Blend=%q l3Blend=%q", updated.Layer1Opacity, updated.Layer2Opacity, updated.Layer2Blend, updated.Layer3Blend)
+	}
+	if updated.LyricAnimation != "choppy" || updated.LyricAnimSpeed != 3.0 || updated.LyricMainWeight != 100 || updated.LyricAccentWeight != 900 {
+		t.Fatalf("lyric clamps failed: anim=%q speed=%v mainW=%d accW=%d", updated.LyricAnimation, updated.LyricAnimSpeed, updated.LyricMainWeight, updated.LyricAccentWeight)
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"update_state","payload":{"lyricAnimSpeed":0.05}}`)); err != nil {
+		t.Fatalf("write low speed patch failed: %v", err)
+	}
+	lowSpeedEnv := readEnvelope(t, conn)
+	var lowSpeedState LiveState
+	if err := json.Unmarshal(lowSpeedEnv.Payload, &lowSpeedState); err != nil {
+		t.Fatalf("unmarshal low speed state: %v", err)
+	}
+	if lowSpeedState.LyricAnimSpeed != 0.15 {
+		t.Fatalf("low LyricAnimSpeed = %v, want 0.15", lowSpeedState.LyricAnimSpeed)
+	}
 	if updated.UseSlideNotesOverride {
 		t.Fatal("expected UseSlideNotesOverride=false after patch")
 	}
@@ -114,8 +137,8 @@ func TestHubWebSocketSyncClampsAndFX(t *testing.T) {
 	mu.Lock()
 	patchCount := len(patched)
 	mu.Unlock()
-	if patchCount != 1 {
-		t.Fatalf("expected 1 onPatch callback, got %d", patchCount)
+	if patchCount != 2 {
+		t.Fatalf("expected 2 onPatch callbacks, got %d", patchCount)
 	}
 
 	// Send invalid patch -> should be ignored without crashing or modifying state
