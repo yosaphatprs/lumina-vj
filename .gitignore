@@ -12,10 +12,6 @@ frontend/.vite/
 media/*
 !media/.gitkeep
 
-# Local fonts (do NOT commit commercial/unlicensed font files)
-fonts/*
-!fonts/.gitkeep
-
 # OS & Editor
 .DS_Store
 Thumbs.db
