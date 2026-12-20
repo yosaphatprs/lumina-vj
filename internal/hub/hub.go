@@ -34,24 +34,36 @@ type LiveState struct {
 	LyricVisible      bool    `json:"lyricVisible"`
 	LyricStyle        string  `json:"lyricStyle"`        // retro | mix | clean
 	LyricReveal       string  `json:"lyricReveal"`       // sequential | random | static
-	LyricAnimation    string  `json:"lyricAnimation"`    // choppy | fade | slide-up | zoom | blur | typewriter
-	LyricAnimSpeed    float64 `json:"lyricAnimSpeed"`    // 0.15 - 3.0 (1.0 = default low-latency)
-	LyricTriggerID    int     `json:"lyricTriggerId"`    // increments on every slide trigger (even same text)
+	LyricRevealUnit   string  `json:"lyricRevealUnit"`   // letter | word | line
+	LyricAnimation      string  `json:"lyricAnimation"`      // choppy | fade | slide-up | zoom | blur | typewriter
+	LyricAnimSpeed      float64 `json:"lyricAnimSpeed"`      // 0.15 - 3.0 (1.0 = default low-latency)
+	LyricExitTransition string  `json:"lyricExitTransition"` // cut | push-up | recede | crossfade
+	LyricDriftMode      string  `json:"lyricDriftMode"`      // off | zoom-out | zoom-in
+	LyricDriftAmount    float64 `json:"lyricDriftAmount"`    // 0.02 - 0.25
+	LyricTriggerID      int     `json:"lyricTriggerId"`      // increments on every slide trigger (even same text)
 	LyricUsedEffect   bool    `json:"lyricUsedEffect"`   // toggle SVG roughen/grit texture
-	LyricJitterMode   string  `json:"lyricJitterMode"`   // fps | bpm | off
+	LyricJitterMode   string  `json:"lyricJitterMode"`   // fps | bpm | shake | off
 	LyricJitterFPS    int     `json:"lyricJitterFps"`    // 3 - 12
+	LyricJitterAmp    float64 `json:"lyricJitterAmp"`    // 0.5 - 16.0 px displacement amplitude
+	LyricShakeSpeed   float64 `json:"lyricShakeSpeed"`   // 0.2 - 3.0x camera shake speed
 	LyricScale        float64 `json:"lyricScale"`        // 0.6 - 1.5
 	LyricMainFont     string  `json:"lyricMainFont"`     // CSS font-family name from /api/fonts ("" = system fallback)
 	LyricAccentFont   string  `json:"lyricAccentFont"`   // CSS font-family for *accent* words / retro
-	LyricMainItalic   bool    `json:"lyricMainItalic"`   // italic toggle for main font
-	LyricMainWeight   int     `json:"lyricMainWeight"`   // 100 - 900
-	LyricAccentItalic bool    `json:"lyricAccentItalic"` // italic toggle for accent font
-	LyricAccentWeight int     `json:"lyricAccentWeight"` // 100 - 900
+	LyricMainItalic     bool    `json:"lyricMainItalic"`     // italic toggle for main font
+	LyricMainWeight     int     `json:"lyricMainWeight"`     // 100 - 900
+	LyricAccentItalic   bool    `json:"lyricAccentItalic"`   // italic toggle for accent font
+	LyricAccentWeight   int     `json:"lyricAccentWeight"`   // 100 - 900
+	LyricUppercase      bool    `json:"lyricUppercase"`      // force uppercase transform
+	LyricBgMode         string  `json:"lyricBgMode"`         // none | solid | glass
+	LyricBgOpacity      float64 `json:"lyricBgOpacity"`      // 0.05 - 0.90
+	LyricBgBlur         int     `json:"lyricBgBlur"`         // 0 - 36 px
+	LyricBgRadius       int     `json:"lyricBgRadius"`       // 0 - 40 px
 
 	// Adapter status & ProPresenter options
 	ProPresenterConnected bool   `json:"proPresenterConnected"`
 	ProPresenterError     string `json:"proPresenterError"`
 	ProPresenterSlideUUID string `json:"proPresenterSlideUuid"`
+	ProPresenterNextText  string `json:"proPresenterNextText"`
 	UseSlideNotesOverride bool   `json:"useSlideNotesOverride"`
 }
 
@@ -77,12 +89,18 @@ func DefaultState() LiveState {
 		LyricVisible:          true,
 		LyricStyle:            "retro",
 		LyricReveal:           "sequential",
+		LyricRevealUnit:       "letter",
 		LyricAnimation:        "choppy",
 		LyricAnimSpeed:        1.0,
+		LyricExitTransition:   "cut",
+		LyricDriftMode:        "off",
+		LyricDriftAmount:      0.10,
 		LyricTriggerID:        0,
 		LyricUsedEffect:       true,
 		LyricJitterMode:       "fps",
 		LyricJitterFPS:        7,
+		LyricJitterAmp:        3.0,
+		LyricShakeSpeed:       1.0,
 		LyricScale:            1.0,
 		LyricMainFont:         "",
 		LyricAccentFont:       "",
@@ -90,6 +108,11 @@ func DefaultState() LiveState {
 		LyricMainWeight:       600,
 		LyricAccentItalic:     true,
 		LyricAccentWeight:     400,
+		LyricUppercase:        false,
+		LyricBgMode:           "none",
+		LyricBgOpacity:        0.38,
+		LyricBgBlur:           16,
+		LyricBgRadius:         20,
 		UseSlideNotesOverride: true,
 	}
 }
@@ -240,6 +263,19 @@ func (h *Hub) applyPatch(raw json.RawMessage) {
 	if h.state.LyricJitterFPS > 15 {
 		h.state.LyricJitterFPS = 15
 	}
+	if h.state.LyricJitterAmp <= 0 {
+		h.state.LyricJitterAmp = 3.0
+	} else {
+		h.state.LyricJitterAmp = clampFloat(h.state.LyricJitterAmp, 0.5, 16.0)
+	}
+	if h.state.LyricShakeSpeed <= 0 {
+		h.state.LyricShakeSpeed = 1.0
+	} else {
+		h.state.LyricShakeSpeed = clampFloat(h.state.LyricShakeSpeed, 0.2, 3.0)
+	}
+	if !isValidJitterMode(h.state.LyricJitterMode) {
+		h.state.LyricJitterMode = "off"
+	}
 	h.state.Layer1Opacity = clampFloat(h.state.Layer1Opacity, 0, 1)
 	h.state.Layer2Opacity = clampFloat(h.state.Layer2Opacity, 0, 1)
 	h.state.Layer3Opacity = clampFloat(h.state.Layer3Opacity, 0, 1)
@@ -251,6 +287,9 @@ func (h *Hub) applyPatch(raw json.RawMessage) {
 	if !isValidBlend(h.state.Layer3Blend) {
 		h.state.Layer3Blend = "screen"
 	}
+	if !isValidRevealUnit(h.state.LyricRevealUnit) {
+		h.state.LyricRevealUnit = "letter"
+	}
 	if !isValidAnimation(h.state.LyricAnimation) {
 		h.state.LyricAnimation = "choppy"
 	}
@@ -259,6 +298,27 @@ func (h *Hub) applyPatch(raw json.RawMessage) {
 	} else {
 		h.state.LyricAnimSpeed = clampFloat(h.state.LyricAnimSpeed, 0.15, 3.0)
 	}
+	if !isValidExitTransition(h.state.LyricExitTransition) {
+		h.state.LyricExitTransition = "cut"
+	}
+	if !isValidDriftMode(h.state.LyricDriftMode) {
+		h.state.LyricDriftMode = "off"
+	}
+	if h.state.LyricDriftAmount <= 0 {
+		h.state.LyricDriftAmount = 0.10
+	} else {
+		h.state.LyricDriftAmount = clampFloat(h.state.LyricDriftAmount, 0.02, 0.25)
+	}
+	if !isValidBgMode(h.state.LyricBgMode) {
+		h.state.LyricBgMode = "none"
+	}
+	if h.state.LyricBgOpacity <= 0 {
+		h.state.LyricBgOpacity = 0.38
+	} else {
+		h.state.LyricBgOpacity = clampFloat(h.state.LyricBgOpacity, 0.05, 0.90)
+	}
+	h.state.LyricBgBlur = clampInt(h.state.LyricBgBlur, 0, 36)
+	h.state.LyricBgRadius = clampInt(h.state.LyricBgRadius, 0, 40)
 	snapshot := h.state
 	onPatch := h.onPatch
 	h.mu.Unlock()
@@ -337,9 +397,54 @@ func isValidBlend(b string) bool {
 	}
 }
 
+func isValidJitterMode(m string) bool {
+	switch m {
+	case "off", "fps", "bpm", "shake":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidRevealUnit(u string) bool {
+	switch u {
+	case "letter", "word", "line":
+		return true
+	default:
+		return false
+	}
+}
+
 func isValidAnimation(a string) bool {
 	switch a {
 	case "choppy", "fade", "slide-up", "zoom", "blur", "typewriter":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidExitTransition(t string) bool {
+	switch t {
+	case "cut", "push-up", "recede", "crossfade":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidDriftMode(m string) bool {
+	switch m {
+	case "off", "zoom-out", "zoom-in":
+		return true
+	default:
+		return false
+	}
+}
+
+func isValidBgMode(m string) bool {
+	switch m {
+	case "none", "solid", "glass":
 		return true
 	default:
 		return false

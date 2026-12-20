@@ -171,3 +171,105 @@ func TestHubWebSocketSyncClampsAndFX(t *testing.T) {
 		t.Fatalf("LyricText = %q, want %q", srvState.LyricText, "Updated from server")
 	}
 }
+
+func TestHubExitTransitionAndDriftClamps(t *testing.T) {
+	h := New()
+	s := h.State()
+	if s.LyricExitTransition != "cut" || s.LyricDriftMode != "off" || s.LyricDriftAmount != 0.10 {
+		t.Fatalf("unexpected defaults: exit=%q drift=%q amt=%v", s.LyricExitTransition, s.LyricDriftMode, s.LyricDriftAmount)
+	}
+
+	conn, cleanup := dialTestWS(t, h)
+	defer cleanup()
+	_ = readEnvelope(t, conn) // initial state_sync
+
+	// Invalid modes + negative/zero amount -> fallback defaults
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"update_state","payload":{"lyricExitTransition":"spin","lyricDriftMode":"pan","lyricDriftAmount":-0.5}}`)); err != nil {
+		t.Fatalf("write patch failed: %v", err)
+	}
+	env := readEnvelope(t, conn)
+	var got LiveState
+	if err := json.Unmarshal(env.Payload, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.LyricExitTransition != "cut" || got.LyricDriftMode != "off" || got.LyricDriftAmount != 0.10 {
+		t.Fatalf("invalid fallbacks failed: exit=%q drift=%q amt=%v", got.LyricExitTransition, got.LyricDriftMode, got.LyricDriftAmount)
+	}
+
+	// Valid modes + over-max amount -> clamped to 0.25
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"update_state","payload":{"lyricExitTransition":"push-up","lyricDriftMode":"zoom-out","lyricDriftAmount":0.8}}`)); err != nil {
+		t.Fatalf("write patch failed: %v", err)
+	}
+	env = readEnvelope(t, conn)
+	if err := json.Unmarshal(env.Payload, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.LyricExitTransition != "push-up" || got.LyricDriftMode != "zoom-out" || got.LyricDriftAmount != 0.25 {
+		t.Fatalf("high clamp failed: exit=%q drift=%q amt=%v", got.LyricExitTransition, got.LyricDriftMode, got.LyricDriftAmount)
+	}
+
+	// Valid modes + below-min positive amount -> clamped to 0.02
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"update_state","payload":{"lyricExitTransition":"recede","lyricDriftMode":"zoom-in","lyricDriftAmount":0.005}}`)); err != nil {
+		t.Fatalf("write patch failed: %v", err)
+	}
+	env = readEnvelope(t, conn)
+	if err := json.Unmarshal(env.Payload, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.LyricExitTransition != "recede" || got.LyricDriftMode != "zoom-in" || got.LyricDriftAmount != 0.02 {
+		t.Fatalf("low clamp failed: exit=%q drift=%q amt=%v", got.LyricExitTransition, got.LyricDriftMode, got.LyricDriftAmount)
+	}
+}
+
+func TestHubUppercaseAndBgCardClamps(t *testing.T) {
+	h := New()
+	s := h.State()
+	if s.LyricUppercase || s.LyricBgMode != "none" || s.LyricBgOpacity != 0.38 || s.LyricBgBlur != 16 || s.LyricBgRadius != 20 {
+		t.Fatalf("unexpected defaults: up=%v mode=%q op=%v blur=%d radius=%d",
+			s.LyricUppercase, s.LyricBgMode, s.LyricBgOpacity, s.LyricBgBlur, s.LyricBgRadius)
+	}
+
+	conn, cleanup := dialTestWS(t, h)
+	defer cleanup()
+	_ = readEnvelope(t, conn) // initial state_sync
+
+	// Invalid mode + zero/negative opacity + negative blur/radius -> fallbacks & min clamps
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"update_state","payload":{"lyricUppercase":true,"lyricBgMode":"neon","lyricBgOpacity":0,"lyricBgBlur":-5,"lyricBgRadius":-10}}`)); err != nil {
+		t.Fatalf("write patch failed: %v", err)
+	}
+	env := readEnvelope(t, conn)
+	var got LiveState
+	if err := json.Unmarshal(env.Payload, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !got.LyricUppercase || got.LyricBgMode != "none" || got.LyricBgOpacity != 0.38 || got.LyricBgBlur != 0 || got.LyricBgRadius != 0 {
+		t.Fatalf("fallback/low clamps failed: up=%v mode=%q op=%v blur=%d radius=%d",
+			got.LyricUppercase, got.LyricBgMode, got.LyricBgOpacity, got.LyricBgBlur, got.LyricBgRadius)
+	}
+
+	// Valid glass mode + over-max values -> max clamps
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"update_state","payload":{"lyricBgMode":"glass","lyricBgOpacity":1.5,"lyricBgBlur":99,"lyricBgRadius":120}}`)); err != nil {
+		t.Fatalf("write patch failed: %v", err)
+	}
+	env = readEnvelope(t, conn)
+	if err := json.Unmarshal(env.Payload, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.LyricBgMode != "glass" || got.LyricBgOpacity != 0.90 || got.LyricBgBlur != 36 || got.LyricBgRadius != 40 {
+		t.Fatalf("high clamps failed: mode=%q op=%v blur=%d radius=%d",
+			got.LyricBgMode, got.LyricBgOpacity, got.LyricBgBlur, got.LyricBgRadius)
+	}
+
+	// Valid solid mode + low positive opacity -> clamped to 0.05
+	if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"update_state","payload":{"lyricBgMode":"solid","lyricBgOpacity":0.01,"lyricBgBlur":12,"lyricBgRadius":8}}`)); err != nil {
+		t.Fatalf("write patch failed: %v", err)
+	}
+	env = readEnvelope(t, conn)
+	if err := json.Unmarshal(env.Payload, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got.LyricBgMode != "solid" || got.LyricBgOpacity != 0.05 || got.LyricBgBlur != 12 || got.LyricBgRadius != 8 {
+		t.Fatalf("low positive clamp failed: mode=%q op=%v blur=%d radius=%d",
+			got.LyricBgMode, got.LyricBgOpacity, got.LyricBgBlur, got.LyricBgRadius)
+	}
+}

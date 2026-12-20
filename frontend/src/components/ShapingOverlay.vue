@@ -21,11 +21,18 @@ const activeHits = []
 let rafId = null
 
 function triggerHit(effect = 'flash', intensity = 1.0) {
+  const durationMap = {
+    flash: 850,
+    sweep: 1050,
+    burst: 1100,
+    flare: 1100,
+    cross: 1300
+  }
   activeHits.push({
     effect,
     intensity,
     startTime: performance.now(),
-    duration: effect === 'sweep' ? 650 : effect === 'cross' ? 900 : 520
+    duration: durationMap[effect] || 900
   })
 }
 
@@ -91,6 +98,15 @@ function drawMask(ctx, w, h, now) {
     ctx.fillStyle = `rgba(255, 232, 185, ${0.18 + beatPulse * 0.45})`
     ctx.fillRect(0, barH, w, 2)
     ctx.fillRect(0, h - barH - 2, w, 2)
+  } else if (props.maskStyle === 'focus') {
+    // Fokus lirik: pita horizontal lembut lebih gelap di tengah agar teks putih kontras
+    const grad = ctx.createLinearGradient(0, h * 0.12, 0, h * 0.88)
+    grad.addColorStop(0, 'rgba(0,0,0,0)')
+    grad.addColorStop(0.36, 'rgba(0,0,0,0.78)')
+    grad.addColorStop(0.64, 'rgba(0,0,0,0.78)')
+    grad.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = grad
+    ctx.fillRect(0, 0, w, h)
   } else if (props.maskStyle === 'circular') {
     // Vignette melingkar + cincin tipis berdenyut
     const radius = Math.min(w, h) * (0.42 + beatPulse * 0.015)
@@ -111,6 +127,24 @@ function drawMask(ctx, w, h, now) {
   ctx.restore()
 }
 
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3)
+}
+
+function easeInOutSine(t) {
+  return -(Math.cos(Math.PI * t) - 1) / 2
+}
+
+// Smooth attack -> silky tail envelope so FX never pops harshly on frame 0
+function smoothEnvelope(p, attack = 0.12, tailPower = 2.4) {
+  if (p <= 0 || p >= 1) return 0
+  if (p < attack) {
+    return easeOutCubic(p / attack)
+  }
+  const rest = (p - attack) / (1 - attack)
+  return Math.pow(1 - rest, tailPower)
+}
+
 function drawFxHits(ctx, w, h, now) {
   ctx.save()
   ctx.globalCompositeOperation = 'screen'
@@ -123,54 +157,111 @@ function drawFxHits(ctx, w, h, now) {
       continue
     }
 
-    const fade = Math.pow(1 - p, 2) * hit.intensity
-
     if (hit.effect === 'flash') {
-      const grad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.7)
-      grad.addColorStop(0, `rgba(255, 246, 225, ${0.75 * fade})`)
-      grad.addColorStop(1, 'rgba(255, 246, 225, 0)')
+      const env = smoothEnvelope(p, 0.1, 2.8) * hit.intensity
+      const spread = 0.55 + easeOutCubic(p) * 0.45
+      const grad = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * spread)
+      grad.addColorStop(0, `rgba(255, 246, 228, ${(0.72 * env).toFixed(4)})`)
+      grad.addColorStop(0.38, `rgba(255, 236, 200, ${(0.42 * env).toFixed(4)})`)
+      grad.addColorStop(1, 'rgba(255, 230, 185, 0)')
       ctx.fillStyle = grad
       ctx.fillRect(0, 0, w, h)
     } else if (hit.effect === 'sweep') {
-      const x = -w * 0.3 + p * (w * 1.6)
-      const grad = ctx.createLinearGradient(x - 240, 0, x + 240, h * 0.35)
-      grad.addColorStop(0, 'rgba(255,255,255,0)')
-      grad.addColorStop(0.5, `rgba(255, 238, 200, ${0.65 * fade})`)
-      grad.addColorStop(1, 'rgba(255,255,255,0)')
+      const eased = easeInOutSine(p)
+      const env = Math.sin(p * Math.PI) * hit.intensity
+      const x = -w * 0.35 + eased * (w * 1.7)
+      ctx.save()
+      ctx.translate(x, h * 0.5)
+      ctx.rotate(-0.22)
+      const beamW = w * 0.48
+      const grad = ctx.createLinearGradient(-beamW / 2, 0, beamW / 2, 0)
+      grad.addColorStop(0, 'rgba(255, 242, 212, 0)')
+      grad.addColorStop(0.28, `rgba(255, 238, 202, ${(0.22 * env).toFixed(4)})`)
+      grad.addColorStop(0.5, `rgba(255, 248, 232, ${(0.58 * env).toFixed(4)})`)
+      grad.addColorStop(0.72, `rgba(255, 238, 202, ${(0.22 * env).toFixed(4)})`)
+      grad.addColorStop(1, 'rgba(255, 242, 212, 0)')
       ctx.fillStyle = grad
-      ctx.fillRect(0, 0, w, h)
-    } else if (hit.effect === 'burst') {
-      const r = 80 + p * (w * 0.65)
-      ctx.strokeStyle = `rgba(255, 236, 195, ${0.8 * fade})`
-      ctx.lineWidth = 12 * (1 - p)
-      ctx.beginPath()
-      ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2)
-      ctx.stroke()
+      ctx.fillRect(-beamW / 2, -h, beamW, h * 2)
+      ctx.restore()
+    } else if (hit.effect === 'burst' || hit.effect === 'flare') {
+      const env = smoothEnvelope(p, 0.16, 2.3) * hit.intensity
+      const r = w * (0.08 + easeOutCubic(p) * 0.62)
 
-      // Horizontal anamorphic lens flare
-      const flare = ctx.createLinearGradient(0, h / 2, w, h / 2)
-      flare.addColorStop(0, 'rgba(255,255,255,0)')
-      flare.addColorStop(0.5, `rgba(215, 235, 255, ${0.7 * fade})`)
-      flare.addColorStop(1, 'rgba(255,255,255,0)')
-      ctx.fillStyle = flare
-      ctx.fillRect(0, h / 2 - 4, w, 8)
+      // Soft warm bloom core
+      const bloom = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, r)
+      bloom.addColorStop(0, `rgba(255, 244, 216, ${(0.82 * env).toFixed(4)})`)
+      bloom.addColorStop(0.22, `rgba(255, 206, 132, ${(0.45 * env).toFixed(4)})`)
+      bloom.addColorStop(0.55, `rgba(255, 170, 88, ${(0.14 * env).toFixed(4)})`)
+      bloom.addColorStop(1, 'rgba(255, 160, 60, 0)')
+      ctx.fillStyle = bloom
+      ctx.fillRect(0, 0, w, h)
+
+      // Feathered horizontal anamorphic lens flare
+      const flareH = 26 + easeOutCubic(p) * 44
+      const vFade = ctx.createLinearGradient(0, h / 2 - flareH, 0, h / 2 + flareH)
+      vFade.addColorStop(0, 'rgba(220, 238, 255, 0)')
+      vFade.addColorStop(0.5, `rgba(240, 246, 255, ${(0.55 * env).toFixed(4)})`)
+      vFade.addColorStop(1, 'rgba(220, 238, 255, 0)')
+      ctx.save()
+      ctx.globalAlpha = 0.85
+      ctx.fillStyle = vFade
+      ctx.fillRect(w * 0.08, h / 2 - flareH, w * 0.84, flareH * 2)
+      ctx.restore()
     } else if (hit.effect === 'cross') {
-      // Siluet cahaya salib lembut untuk puncak pujian/penyembahan
+      const env = smoothEnvelope(p, 0.2, 2.2) * hit.intensity
+      const scale = 0.9 + easeOutCubic(p) * 0.16
       const cx = w / 2
       const cy = h * 0.44
-      const vGrad = ctx.createLinearGradient(cx, cy - 340, cx, cy + 440)
-      vGrad.addColorStop(0, 'rgba(255,240,205,0)')
-      vGrad.addColorStop(0.4, `rgba(255, 240, 205, ${0.7 * fade})`)
-      vGrad.addColorStop(1, 'rgba(255,240,205,0)')
-      ctx.fillStyle = vGrad
-      ctx.fillRect(cx - 10, cy - 340, 20, 780)
 
-      const hGrad = ctx.createLinearGradient(cx - 260, cy - 70, cx + 260, cy - 70)
-      hGrad.addColorStop(0, 'rgba(255,240,205,0)')
-      hGrad.addColorStop(0.5, `rgba(255, 240, 205, ${0.7 * fade})`)
-      hGrad.addColorStop(1, 'rgba(255,240,205,0)')
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.scale(scale, scale)
+
+      // Ambient halo at intersection
+      const halo = ctx.createRadialGradient(0, -60, 0, 0, -60, 420)
+      halo.addColorStop(0, `rgba(255, 242, 212, ${(0.46 * env).toFixed(4)})`)
+      halo.addColorStop(0.45, `rgba(255, 224, 170, ${(0.18 * env).toFixed(4)})`)
+      halo.addColorStop(1, 'rgba(255, 210, 140, 0)')
+      ctx.fillStyle = halo
+      ctx.fillRect(-420, -480, 840, 840)
+
+      // Soft volumetric vertical beam
+      const vSpan = 420
+      const vGrad = ctx.createLinearGradient(0, -vSpan * 0.82, 0, vSpan * 1.05)
+      vGrad.addColorStop(0, 'rgba(255, 240, 205, 0)')
+      vGrad.addColorStop(0.32, `rgba(255, 242, 214, ${(0.55 * env).toFixed(4)})`)
+      vGrad.addColorStop(0.5, `rgba(255, 250, 238, ${(0.72 * env).toFixed(4)})`)
+      vGrad.addColorStop(0.7, `rgba(255, 240, 205, ${(0.4 * env).toFixed(4)})`)
+      vGrad.addColorStop(1, 'rgba(255, 240, 205, 0)')
+      const vBeamW = 64
+      const vCross = ctx.createLinearGradient(-vBeamW, 0, vBeamW, 0)
+      vCross.addColorStop(0, 'rgba(255,244,218,0)')
+      vCross.addColorStop(0.5, `rgba(255,244,218,${(0.75 * env).toFixed(4)})`)
+      vCross.addColorStop(1, 'rgba(255,244,218,0)')
+      ctx.fillStyle = vCross
+      ctx.fillRect(-vBeamW, -vSpan * 0.82, vBeamW * 2, vSpan * 1.87)
+      ctx.globalAlpha = 0.65
+      ctx.fillStyle = vGrad
+      ctx.fillRect(-10, -vSpan * 0.82, 20, vSpan * 1.87)
+      ctx.globalAlpha = 1
+
+      // Soft volumetric horizontal beam
+      const hSpan = 320
+      const hCross = ctx.createLinearGradient(0, -60 - 52, 0, -60 + 52)
+      hCross.addColorStop(0, 'rgba(255,244,218,0)')
+      hCross.addColorStop(0.5, `rgba(255,244,218,${(0.7 * env).toFixed(4)})`)
+      hCross.addColorStop(1, 'rgba(255,244,218,0)')
+      ctx.fillStyle = hCross
+      ctx.fillRect(-hSpan, -112, hSpan * 2, 104)
+
+      const hGrad = ctx.createLinearGradient(-hSpan, 0, hSpan, 0)
+      hGrad.addColorStop(0, 'rgba(255, 240, 205, 0)')
+      hGrad.addColorStop(0.5, `rgba(255, 250, 238, ${(0.72 * env).toFixed(4)})`)
+      hGrad.addColorStop(1, 'rgba(255, 240, 205, 0)')
       ctx.fillStyle = hGrad
-      ctx.fillRect(cx - 260, cy - 80, 520, 20)
+      ctx.fillRect(-hSpan, -69, hSpan * 2, 18)
+
+      ctx.restore()
     }
   }
 

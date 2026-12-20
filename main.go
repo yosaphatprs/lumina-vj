@@ -38,17 +38,19 @@ func newServer(mediaDir string, fontsDir string) (*echo.Echo, *hub.Hub, *adapter
 				s.ProPresenterError = errMsg
 				if !connected {
 					s.ProPresenterSlideUUID = ""
+					s.ProPresenterNextText = ""
 				}
 			})
 		},
 	)
 	ppManager.SetSlideCallback(func(slide adapters.SlideStatus, resolvedLyric string) {
 		stateHub.UpdateStateIf(func(s *hub.LiveState) bool {
-			if s.LyricText == resolvedLyric && s.ProPresenterSlideUUID == slide.UUID {
+			if s.LyricText == resolvedLyric && s.ProPresenterSlideUUID == slide.UUID && s.ProPresenterNextText == slide.NextText {
 				return false
 			}
 			s.LyricText = resolvedLyric
 			s.ProPresenterSlideUUID = slide.UUID
+			s.ProPresenterNextText = slide.NextText
 			s.LyricTriggerID++
 			return true
 		})
