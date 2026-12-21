@@ -26,9 +26,10 @@ type ProPresenterConfig struct {
 
 // SlideStatus menyimpan snapshot slide aktif dari ProPresenter HTTP API v1.
 type SlideStatus struct {
-	Text  string `json:"text"`
-	Notes string `json:"notes"`
-	UUID  string `json:"uuid"`
+	Text     string `json:"text"`
+	Notes    string `json:"notes"`
+	UUID     string `json:"uuid"`
+	NextText string `json:"nextText,omitempty"`
 }
 
 // SlideCallback dipanggil setiap kali slide aktif berubah (membawa metadata penuh & teks lirik final).
@@ -324,9 +325,26 @@ func resolveLyric(slide SlideStatus, useNotesOverride bool) string {
 func parseSlideStatusJSON(raw []byte) (SlideStatus, bool) {
 	var envelope struct {
 		Current json.RawMessage `json:"current"`
+		Next    json.RawMessage `json:"next"`
 	}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return SlideStatus{}, false
+	}
+
+	var status SlideStatus
+	trimmedNext := bytes.TrimSpace(envelope.Next)
+	if len(trimmedNext) > 0 && !bytes.Equal(trimmedNext, []byte("null")) {
+		var nxt struct {
+			Text  *string `json:"text"`
+			Notes *string `json:"notes"`
+		}
+		if err := json.Unmarshal(trimmedNext, &nxt); err == nil {
+			if nxt.Text != nil {
+				status.NextText = strings.TrimSpace(*nxt.Text)
+			} else if nxt.Notes != nil {
+				status.NextText = strings.TrimSpace(*nxt.Notes)
+			}
+		}
 	}
 
 	trimmedCurrent := bytes.TrimSpace(envelope.Current)
@@ -335,7 +353,7 @@ func parseSlideStatusJSON(raw []byte) (SlideStatus, bool) {
 	}
 	// Slide kosong, media-only, atau setelah Clear Slide mengirim {"current": null}
 	if bytes.Equal(trimmedCurrent, []byte("null")) {
-		return SlideStatus{}, true
+		return status, true
 	}
 
 	var cur struct {
@@ -347,7 +365,6 @@ func parseSlideStatusJSON(raw []byte) (SlideStatus, bool) {
 		return SlideStatus{}, false
 	}
 
-	var status SlideStatus
 	if cur.Text != nil {
 		status.Text = strings.TrimSpace(*cur.Text)
 	}

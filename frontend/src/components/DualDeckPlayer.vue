@@ -132,33 +132,37 @@ function applyRate() {
 watch(playbackRate, applyRate)
 
 // L1 Base Dual-Deck Crossfade
+function loadBaseVideo(nextSrc) {
+  if (!nextSrc) {
+    deckA.value?.pause()
+    deckB.value?.pause()
+    return
+  }
+  const nextDeckName = activeDeck.value === 'A' ? 'B' : 'A'
+  const targetEl = nextDeckName === 'A' ? deckA.value : deckB.value
+  const prevEl = activeDeck.value === 'A' ? deckA.value : deckB.value
+
+  if (!targetEl) return
+  targetEl.src = nextSrc
+  targetEl.load()
+  targetEl.playbackRate = playbackRate.value
+  targetEl
+    .play()
+    .then(() => {
+      activeDeck.value = nextDeckName
+      setTimeout(() => {
+        if (activeDeck.value !== (prevEl === deckA.value ? 'A' : 'B') && prevEl) {
+          prevEl.pause()
+        }
+      }, props.crossfadeMs + 150)
+    })
+    .catch(() => {})
+}
+
 watch(
   () => props.activeVideo,
   (nextSrc) => {
-    if (!nextSrc) {
-      deckA.value?.pause()
-      deckB.value?.pause()
-      return
-    }
-    const nextDeckName = activeDeck.value === 'A' ? 'B' : 'A'
-    const targetEl = nextDeckName === 'A' ? deckA.value : deckB.value
-    const prevEl = activeDeck.value === 'A' ? deckA.value : deckB.value
-
-    if (!targetEl) return
-    targetEl.src = nextSrc
-    targetEl.load()
-    targetEl.playbackRate = playbackRate.value
-    targetEl
-      .play()
-      .then(() => {
-        activeDeck.value = nextDeckName
-        setTimeout(() => {
-          if (activeDeck.value !== (prevEl === deckA.value ? 'A' : 'B') && prevEl) {
-            prevEl.pause()
-          }
-        }, props.crossfadeMs + 150)
-      })
-      .catch(() => {})
+    loadBaseVideo(nextSrc)
   },
   { immediate: true }
 )
@@ -288,6 +292,9 @@ function drawAmbient(now) {
 onMounted(() => {
   mounted = true
   applyRate()
+  if (props.activeVideo) {
+    loadBaseVideo(props.activeVideo)
+  }
   if (props.layer2Video && layer2Deck.value) {
     layer2Deck.value.src = props.layer2Video
     layer2Deck.value.load()
